@@ -1,52 +1,71 @@
 # Lintel
 
 The notch on your Mac, put to work. Hover the notch and it opens into a small
-command strip: your coding agents, pull requests waiting on you, system load and
-a focus timer.
+command strip built around your coding agents, with media, tasks, notes, a file
+shelf and a dashboard you arrange yourself.
 
 ## What it does
 
-- **Agents** — every running Claude Code session in one list, with live status
-  (working, waiting for you, done), the tool it's running and its last reply.
-  When a session asks for permission the notch opens by itself and you can
-  **Allow**, **Deny**, or hand it back to the **Terminal**. Click a session to
-  jump to its terminal.
-- **Live strip** — while collapsed, the notch grows a little to show what's
-  happening: a spinning spark while agents work, a pulsing hand when one needs
-  you, a check when one finishes, the focus countdown.
-- **Reviews** — GitHub pull requests that request your review, plus your own
-  open ones, through the GitHub CLI. Click to open.
-- **System** — CPU (with history), memory and disk.
-- **Focus** — work/break cycles with a ring, sounds and a notch announcement.
+- **Agents** — every Claude Code and Codex session in one list, live: working,
+  waiting, needs approval, done, the tool it's running, how long it has been at
+  it and its last reply. When an agent asks for permission the notch opens with
+  **Allow**, **Deny**, or **Terminal** (answer in the agent's own window). Click
+  a session to jump to its terminal or app.
+- **Dashboard** — four columns of widgets: Agents, Now Playing (wide), Focus,
+  Tasks, Today, System, Reviews, Note, Shelf. Tap **Edit** to add, remove and
+  reorder; tap a widget to open its module.
+- **Now Playing** — Spotify and Music: artwork, title, scrubbable progress,
+  previous / play-pause / next. The collapsed notch shows artwork and live
+  equalizer bars, and briefly shows each new track.
+- **Tasks** and **Notes** — a quick checklist and a scratchpad, saved on this
+  Mac. Notes translate in place with macOS's built-in translation.
+- **Shelf** — drag files onto the notch: drop on the left to park them on the
+  shelf, on the right to AirDrop them. Drag them back out into any app later.
+- **Reviews** — GitHub pull requests waiting on you (and your own) via `gh`.
+- **System** and **Focus** — CPU/memory/disk, and a work/break timer.
+- **Live strip** — while collapsed, the notch widens just enough to show what
+  matters: a pulsing hand when an agent needs you, a spinning spark while agents
+  work, a check when one finishes, the playing track, the focus countdown.
 
-Works on Macs with and without a physical notch (it draws one under the menu bar).
+Every module can be hidden in Settings, and the dashboard can be arranged there
+too. Works with and without a physical notch. Motion follows Reduce Motion.
 
 ## Build
 
-Needs macOS 14+ and the Swift toolchain (Command Line Tools are enough, no Xcode).
+Needs macOS 15+ and the Swift toolchain (Command Line Tools are enough, no Xcode).
 
 ```bash
 ./scripts/bundle.sh --install   # builds and copies Lintel.app to /Applications
 open /Applications/Lintel.app
 ```
 
-## Connect Claude Code
+## Connect your agents
 
-Open the notch → Agents → **Install hooks** (or menu bar icon → Settings).
-This adds one hook command per event to `~/.claude/settings.json`; a backup is
-written to `~/.claude/settings.json.lintel-backup`. Start a new `claude` session
-afterwards.
+Open the notch → Agents → **Install hooks** for Claude Code and/or Codex (or
+menu bar icon → Settings → Coding agents).
 
-How it works: the app binary doubles as the hook command
-(`Lintel.app/Contents/MacOS/Lintel hook`). It forwards each hook event to the app
-over a Unix socket in `~/Library/Application Support/Lintel/`. For
-`PermissionRequest` it waits for your answer in the notch and returns it as the
-hook decision. If the app isn't running, the hook exits at once and Claude Code
-behaves as if no hook were installed.
+| Agent | File | Notes |
+|---|---|---|
+| Claude Code | `~/.claude/settings.json` | Start a new `claude` session afterwards. |
+| Codex | `~/.codex/hooks.json` | Codex asks you to review new hooks once before running them. |
+
+Each file is backed up next to itself as `*.lintel-backup` before it changes.
+
+How it works: both agents speak the same hook protocol. The app binary doubles
+as the hook command (`Lintel.app/Contents/MacOS/Lintel hook claude|codex`). It
+forwards each event to the app over a Unix socket in
+`~/Library/Application Support/Lintel/`. For `PermissionRequest` it waits for
+your answer in the notch and returns it as the hook's decision. If Lintel isn't
+running the hook exits at once and the agent behaves as if no hook were
+installed.
+
+## Media
+
+The first time you use the controls, macOS asks to let Lintel control Spotify
+or Music. Lintel listens for the players' own now-playing broadcasts and never
+launches a player that isn't already running.
 
 ## Reviews
-
-Install and sign in to the GitHub CLI:
 
 ```bash
 brew install gh && gh auth login
@@ -54,6 +73,7 @@ brew install gh && gh auth login
 
 ## Development
 
-`Lintel snapshot <file.png> [coding|reviews|system|focus|collapsed]` asks the
-running app to render the notch to a PNG, handy for checking layout without
-screen-recording permission.
+`Lintel snapshot <file.png> <mode>` asks the running app to render the notch to
+a PNG, without screen-recording permission. Modes: any tab name (`home`,
+`agents`, `media`, `tasks`, `notes`, `shelf`, `reviews`, `system`, `focus`),
+`collapsed`, `edit` (dashboard edit mode), `drop` (drop zones), `peek`.

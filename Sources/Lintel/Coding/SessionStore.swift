@@ -28,6 +28,7 @@ struct CodingSession: Identifiable {
     }
 
     let id: String
+    var agent: AgentKind = .claude
     var cwd: String
     var state: State = .idle
     var lastPrompt: String?
@@ -36,6 +37,8 @@ struct CodingSession: Identifiable {
     var transcriptPath: String?
     var terminalBundleID: String?
     var started = Date()
+    var finished: Date?
+    var toolCount = 0
     var updated = Date()
 
     var project: String {
@@ -82,7 +85,8 @@ final class SessionStore: ObservableObject {
             return
         }
         var s = sessions.first(where: { $0.id == sid })
-            ?? CodingSession(id: sid, cwd: p["cwd"] as? String ?? "")
+            ?? CodingSession(id: sid, agent: AgentKind(rawValue: e.env["LINTEL_AGENT"] ?? "") ?? .claude,
+                             cwd: p["cwd"] as? String ?? "")
         if let cwd = p["cwd"] as? String, !cwd.isEmpty { s.cwd = cwd }
         if let t = p["transcript_path"] as? String { s.transcriptPath = t }
         if let b = e.env["__CFBundleIdentifier"] { s.terminalBundleID = b }
@@ -93,10 +97,13 @@ final class SessionStore: ObservableObject {
             s.state = .idle
         case "UserPromptSubmit":
             s.state = .working
+            s.started = Date()
+            s.toolCount = 0
             s.lastPrompt = (p["prompt"] as? String).map(Self.oneLine)
             s.activity = "Thinking…"
         case "PreToolUse":
             s.state = .working
+            s.toolCount += 1
             let (title, _) = Self.describe(tool: p["tool_name"] as? String ?? "Tool",
                                            input: p["tool_input"] as? [String: Any] ?? [:])
             s.activity = title
@@ -123,6 +130,7 @@ final class SessionStore: ObservableObject {
             if event == "Stop" {
                 s.state = .done
                 s.activity = nil
+                s.finished = Date()
                 dropAsks(for: sid)
                 let message = (p["last_assistant_message"] as? String)
                     ?? s.transcriptPath.flatMap(Transcript.lastAssistantText)
@@ -221,7 +229,8 @@ final class SessionStore: ObservableObject {
     }
 
     func focus(_ s: CodingSession) {
-        let id = s.terminalBundleID ?? "com.apple.Terminal"
+        let fallback = s.agent == .codex ? "com.openai.codex" : "com.apple.Terminal"
+        let id = s.terminalBundleID ?? fallback
         if let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first {
             app.activate()
         }

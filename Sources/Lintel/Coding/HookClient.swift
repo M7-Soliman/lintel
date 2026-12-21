@@ -18,6 +18,9 @@ enum HookClient {
         let pe = ProcessInfo.processInfo.environment
         for key in forwardedEnv { if let v = pe[key] { env[key] = v } }
         env["PPID"] = String(getppid())
+        // `Lintel hook codex` marks events from Codex; plain `hook` is Claude Code.
+        let args = CommandLine.arguments
+        env["LINTEL_AGENT"] = args.count > 2 ? args[2] : "claude"
 
         let envelope: [String: Any] = ["payload": payload, "env": env]
         guard var data = try? JSONSerialization.data(withJSONObject: envelope) else { return 0 }

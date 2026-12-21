@@ -3,8 +3,10 @@ import SwiftUI
 import Combine
 
 final class NotchPanel: NSPanel {
+    var onEscape: (() -> Void)?
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+    override func cancelOperation(_ sender: Any?) { onEscape?() }
 }
 
 final class NotchHostingView<Content: View>: NSHostingView<Content> {
@@ -20,13 +22,14 @@ final class NotchController {
     private var openWork: DispatchWorkItem?
     private var closeWork: DispatchWorkItem?
     private var bag = Set<AnyCancellable>()
-    private let shadowPad: CGFloat = 24
+    private let shadowPad: CGFloat = 26
     private let flare: CGFloat = 16
     /// Opened by an agent rather than the pointer: stays open until you've been in and out.
     private var pinned = false
 
     /// Width of the collapsed strip, reported by the view (it grows with live activity).
     var collapsedWidth: CGFloat = 0
+    var panelWidth: CGFloat { panel?.frame.width ?? 0 }
 
     func start() {
         let size = NSSize(width: model.expandedSize.width + 2 * flare + 2 * shadowPad,
@@ -42,6 +45,7 @@ final class NotchController {
         panel.isMovable = false
         panel.hidesOnDeactivate = false
         panel.ignoresMouseEvents = true
+        panel.onEscape = { [weak self] in self?.collapse() }
         applySharing()
 
         let root = NotchView(controller: self)
@@ -50,6 +54,10 @@ final class NotchController {
             .environmentObject(ReviewStore.shared)
             .environmentObject(SystemStats.shared)
             .environmentObject(FocusTimer.shared)
+            .environmentObject(MediaController.shared)
+            .environmentObject(TaskStore.shared)
+            .environmentObject(ShelfStore.shared)
+            .environmentObject(DashboardStore.shared)
         let host = NotchHostingView(rootView: root)
         host.frame = NSRect(origin: .zero, size: size)
         panel.contentView = host
@@ -78,11 +86,15 @@ final class NotchController {
             Task { @MainActor in self?.mouseMoved() }
             return e
         }) { monitors.append(l) }
+        // A click anywhere else ends text editing and closes the notch.
+        if let g = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
+            Task { @MainActor in self?.clickedOutside() }
+        }) { monitors.append(g) }
 
-        // Pop open when an agent asks for permission.
+        // Pop open when an agent asks for permission; peek when one finishes.
         SessionStore.shared.$attention
             .dropFirst()
-            .sink { [weak self] _ in self?.agentEvent() }
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.agentEvent() } }
             .store(in: &bag)
         SessionStore.shared.$asks
             .map(\.isEmpty)
@@ -104,25 +116,48 @@ final class NotchController {
                                       text: phase == .focus ? "Break time" : "Back to focus"))
             }
             .store(in: &bag)
+        // Brief wider strip when the track changes.
+        MediaController.shared.$trackChange
+            .dropFirst()
+            .debounce(for: .milliseconds(400), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                let m = MediaController.shared
+                guard let self, m.hasTrack, m.playing, !self.model.expanded,
+                      UserDefaults.standard.object(forKey: "media.peek") as? Bool ?? true else { return }
+                self.model.show(Peek(icon: "music.note", tint: "media", text: m.title, artwork: true), for: 3.5)
+            }
+            .store(in: &bag)
     }
+
+    // MARK: Snapshot (development aid)
 
     private func snapshot(_ arg: String) {
         let parts = arg.split(separator: "|").map(String.init)
         guard parts.count == 2 else { return }
-        if parts[1] == "allow" || parts[1] == "deny", let ask = SessionStore.shared.asks.first {
-            SessionStore.shared.answer(ask, with: parts[1] == "allow" ? .allow : .deny)
+        let mode = parts[1]
+        if mode == "allow" || mode == "deny", let ask = SessionStore.shared.asks.first {
+            SessionStore.shared.answer(ask, with: mode == "allow" ? .allow : .deny)
         }
-        if let tab = NotchTab(rawValue: parts[1]) {
+        model.editingDashboard = mode == "edit"
+        model.dropTargeted = mode == "drop"
+        model.dropZone = mode == "drop" ? .shelf : nil
+        if mode == "peek" { model.show(Peek(icon: "checkmark.circle.fill", tint: "done", text: "sofra finished")) }
+        if let tab = NotchTab(rawValue: mode) {
             model.tab = tab
+            model.expanded = true
+        } else if mode == "edit" || mode == "drop" {
+            model.tab = .home
             model.expanded = true
         } else {
             model.expanded = false
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             guard let view = self?.panel.contentView,
                   let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
             view.cacheDisplay(in: view.bounds, to: rep)
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: parts[0]))
+            self?.model.dropTargeted = false
+            self?.model.editingDashboard = false
         }
     }
 
@@ -157,7 +192,7 @@ final class NotchController {
     private var hotRect: NSRect {
         let f = screen.frame
         let w = model.expanded ? model.expandedSize.width + 2 * flare : max(collapsedWidth, model.notchSize.width)
-        let h = model.expanded ? model.expandedSize.height : model.notchSize.height + 2
+        let h = model.expanded ? model.expandedSize.height : model.notchSize.height + 4
         return NSRect(x: f.midX - w / 2, y: f.maxY - h, width: w, height: h)
     }
 
@@ -166,18 +201,21 @@ final class NotchController {
     private func mouseMoved() {
         let inside = hotRect.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)
         panel.ignoresMouseEvents = !inside
+        if model.hovering != (inside && !model.expanded) {
+            model.hovering = inside && !model.expanded
+        }
         if inside { pinned = false }
-        if !inside, pinned { return }
+        if !inside, pinned || model.editing { return }
         if inside {
             closeWork?.cancel(); closeWork = nil
             if !model.expanded, openWork == nil {
                 let w = DispatchWorkItem { [weak self] in self?.setExpanded(true); self?.openWork = nil }
                 openWork = w
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: w)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.14, execute: w)
             }
         } else {
             openWork?.cancel(); openWork = nil
-            if model.expanded, closeWork == nil {
+            if model.expanded, closeWork == nil, !model.dropTargeted {
                 let w = DispatchWorkItem { [weak self] in self?.setExpanded(false); self?.closeWork = nil }
                 closeWork = w
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: w)
@@ -185,10 +223,24 @@ final class NotchController {
         }
     }
 
+    private func clickedOutside() {
+        guard model.expanded, !hotRect.contains(NSEvent.mouseLocation) else { return }
+        if model.editing || pinned { collapse() }
+    }
+
+    private func collapse() {
+        model.editing = false
+        pinned = false
+        panel.makeFirstResponder(nil)
+        setExpanded(false)
+    }
+
     func setExpanded(_ open: Bool) {
         guard model.expanded != open else { return }
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) {
+        model.hovering = false
+        withAnimation(open ? Motion.open : Motion.close) {
             model.expanded = open
+            if !open { model.editingDashboard = false }
         }
         panel.ignoresMouseEvents = !open && !hotRect.contains(NSEvent.mouseLocation)
     }
@@ -196,12 +248,15 @@ final class NotchController {
     private func agentEvent() {
         let store = SessionStore.shared
         if store.needsAttention {
-            model.tab = .coding
-            pinned = true
-            setExpanded(true)
-            panel.ignoresMouseEvents = false
-        } else if let s = store.sessions.first(where: { $0.state == .done }), !model.expanded {
-            model.show(Peek(icon: "checkmark.circle.fill", tint: "done", text: s.project))
+            if UserDefaults.standard.object(forKey: "agents.autoOpen") as? Bool ?? true {
+                model.tab = .agents
+                pinned = true
+                setExpanded(true)
+                panel.ignoresMouseEvents = false
+            }
+        } else if let s = store.sessions.filter({ $0.finished != nil }).max(by: { $0.finished! < $1.finished! }),
+                  s.state == .done, !model.expanded {
+            model.show(Peek(icon: "checkmark.circle.fill", tint: "done", text: "\(s.project) done"))
         }
     }
 }

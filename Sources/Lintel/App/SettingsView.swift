@@ -2,13 +2,18 @@ import SwiftUI
 import ServiceManagement
 
 struct SettingsView: View {
+    @ObservedObject var model: NotchModel
+    @ObservedObject var board = DashboardStore.shared
+
     @AppStorage("sounds") private var sounds = true
     @AppStorage("showInScreenshots") private var showInScreenshots = true
     @AppStorage("reviews.includeMine") private var includeMine = true
-    @AppStorage("defaultTab") private var defaultTab = NotchTab.coding.rawValue
+    @AppStorage("defaultTab") private var defaultTab = NotchTab.home.rawValue
     @AppStorage("focus.minutes") private var focusMinutes = 25
     @AppStorage("rest.minutes") private var restMinutes = 5
-    @Local private var hooks = HookInstaller.isInstalled
+    @AppStorage("agents.autoOpen") private var autoOpen = true
+    @AppStorage("media.peek") private var mediaPeek = true
+    @Local private var refresh = 0
     @Local private var hookError: String? = nil
     @Local private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
@@ -22,26 +27,71 @@ struct SettingsView: View {
                 Toggle("Sounds", isOn: $sounds)
                 Toggle("Show notch in screenshots & recordings", isOn: $showInScreenshots)
                 Picker("Opens to", selection: $defaultTab) {
-                    ForEach(NotchTab.allCases) { Text($0.title).tag($0.rawValue) }
+                    ForEach(model.tabs) { Text($0.title).tag($0.rawValue) }
                 }
             }
-            Section("Claude Code") {
-                HStack {
-                    Label(hooks ? "Hooks installed" : "Hooks not installed",
-                          systemImage: hooks ? "checkmark.circle.fill" : "circle.dashed")
-                        .foregroundStyle(hooks ? .green : .secondary)
-                    Spacer()
-                    Button(hooks ? "Remove" : "Install") {
-                        do {
-                            try hooks ? HookInstaller.uninstall() : HookInstaller.install()
-                            hookError = nil
-                        } catch { hookError = error.localizedDescription }
-                        hooks = HookInstaller.isInstalled
+
+            Section {
+                ForEach(AgentKind.allCases) { agent in
+                    let installed = HookInstaller.isInstalled(agent)
+                    HStack {
+                        Label(agent.name, systemImage: agent.icon)
+                        Spacer()
+                        Text(installed ? "Connected" : (agent.isPresent ? "Not connected" : "Not found"))
+                            .foregroundStyle(installed ? .green : .secondary)
+                        Button(installed ? "Remove" : "Install") {
+                            do {
+                                try installed ? HookInstaller.uninstall(agent) : HookInstaller.install(agent)
+                                hookError = nil
+                            } catch { hookError = error.localizedDescription }
+                            refresh += 1
+                        }
+                    }
+                    .id("\(agent.rawValue)-\(refresh)")
+                }
+                Toggle("Open the notch when an agent asks for permission", isOn: $autoOpen)
+                if let hookError { Text(hookError).font(.caption).foregroundStyle(.red) }
+            } header: {
+                Text("Coding agents")
+            } footer: {
+                Text("Adds Lintel's hook to ~/.claude/settings.json and ~/.codex/hooks.json (a .lintel-backup copy is kept). Codex asks you to review new hooks once before it runs them. Sessions started afterwards report here, and approvals wait for you in the notch.")
+            }
+
+            Section {
+                ForEach(NotchTab.allCases.filter { $0 != .home }) { tab in
+                    Toggle(isOn: Binding(get: { !model.hiddenTabs.contains(tab.rawValue) },
+                                         set: { model.setTab(tab, visible: $0) })) {
+                        Label(tab.title, systemImage: tab.icon)
                     }
                 }
-                Text("Writes to ~/.claude/settings.json (backup: settings.json.lintel-backup). Sessions started after installing report to the notch; approvals wait for you there.")
+            } header: {
+                Text("Modules")
+            } footer: {
+                Text("Hidden modules leave the tab bar. Their widgets can still sit on the dashboard.")
+            }
+
+            Section {
+                ForEach(Widget.allCases) { w in
+                    Toggle(isOn: Binding(get: { board.widgets.contains(w) },
+                                         set: { $0 ? board.add(w) : board.remove(w) })) {
+                        HStack {
+                            Label(w.title, systemImage: w.icon)
+                            if w.span > 1 { Text("wide").font(.caption).foregroundStyle(.secondary) }
+                        }
+                    }
+                    .disabled(!board.widgets.contains(w) && !board.canAdd(w))
+                }
+                Button("Reset dashboard") { board.reset() }
+            } header: {
+                Text("Dashboard")
+            } footer: {
+                Text("Up to four columns; wide widgets take two. Reorder from the notch with Edit.")
+            }
+
+            Section("Media") {
+                Toggle("Show the new track briefly in the notch", isOn: $mediaPeek)
+                Text("Works with Spotify and Music. macOS asks once to let Lintel control them.")
                     .font(.caption).foregroundStyle(.secondary)
-                if let hookError { Text(hookError).font(.caption).foregroundStyle(.red) }
             }
             Section("Reviews") {
                 Toggle("Also show my open pull requests", isOn: $includeMine)
@@ -54,6 +104,6 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 440, height: 560)
+        .frame(width: 460, height: 640)
     }
 }

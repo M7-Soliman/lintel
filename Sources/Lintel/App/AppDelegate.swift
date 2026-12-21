@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SessionStore.shared.start()
         ReviewStore.shared.start()
         SystemStats.shared.start()
+        MediaController.shared.start()
         notch.start()
         setUpStatusItem()
     }
@@ -38,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func openSettings() {
         if settingsWindow == nil {
-            let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+            let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: notch.model)))
             w.title = "Lintel Settings"
             w.styleMask = [.titled, .closable]
             w.isReleasedWhenClosed = false
