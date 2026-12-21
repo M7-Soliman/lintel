@@ -303,3 +303,7 @@ data.
 
 **Raw events.** Settings → Coding agents → *Log raw hook events* writes every
 event to `~/Library/Application Support/Lintel/events.jsonl`.
+
+## License
+
+[MIT](LICENSE)
