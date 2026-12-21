@@ -48,7 +48,8 @@ enum AgentKind: String, CaseIterable, Identifiable {
 /// Claude Code and Codex share the hook protocol, so one installer serves both.
 enum HookInstaller {
     static let toolEvents = ["PreToolUse", "PostToolUse", "PermissionRequest"]
-    static let plainEvents = ["SessionStart", "SessionEnd", "UserPromptSubmit", "Notification", "Stop"]
+    static let plainEvents = ["SessionStart", "SessionEnd", "UserPromptSubmit", "Notification", "Stop",
+                               "SubagentStart", "SubagentStop"]
     static let marker = "Lintel.app/Contents/MacOS/Lintel"
 
     static func events(for agent: AgentKind) -> [String] {

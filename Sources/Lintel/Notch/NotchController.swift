@@ -73,6 +73,18 @@ final class NotchController {
             .sink { [weak self] _ in self?.applySharing() }
             .store(in: &bag)
 
+        DistributedNotificationCenter.default().addObserver(forName: .init("app.lintel.launch"), object: nil, queue: .main) { n in
+            guard let json = n.object as? String,
+                  let d = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: String] else { return }
+            Task { @MainActor in
+                let parent = d["parent"] ?? ""
+                let req = Launcher.Request(agent: AgentKind(rawValue: d["agent"] ?? "") ?? .claude,
+                                           prompt: d["prompt"] ?? "", folder: d["folder"] ?? "",
+                                           mode: Launcher.Mode(rawValue: d["mode"] ?? "") ?? .background,
+                                           kind: parent.isEmpty ? .new : .branch(parentID: parent))
+                do { try Launcher.shared.launch(req) } catch { NSLog("Lintel launch failed: \(error.localizedDescription)") }
+            }
+        }
         DistributedNotificationCenter.default().addObserver(forName: .init("app.lintel.snapshot"), object: nil, queue: .main) { [weak self] n in
             guard let arg = n.object as? String else { return }
             Task { @MainActor in self?.snapshot(arg) }
@@ -141,10 +153,16 @@ final class NotchController {
         model.editingDashboard = mode == "edit"
         model.dropTargeted = mode == "drop"
         model.dropZone = mode == "drop" ? .shelf : nil
+        if mode == "launcher" { AgentsPanel.shared.openNew(); model.tab = .agents; model.expanded = true }
+        if mode == "branch", let s = SessionStore.shared.roots.first {
+            AgentsPanel.shared.openBranch(of: s); model.tab = .agents; model.expanded = true
+        }
+        if mode == "agents" { AgentsPanel.shared.close() }
         if mode == "peek" { model.show(Peek(icon: "checkmark.circle.fill", tint: "done", text: "sofra finished")) }
         if let tab = NotchTab(rawValue: mode) {
             model.tab = tab
             model.expanded = true
+        } else if mode == "launcher" || mode == "branch" {
         } else if mode == "edit" || mode == "drop" {
             model.tab = .home
             model.expanded = true

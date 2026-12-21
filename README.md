@@ -59,6 +59,26 @@ your answer in the notch and returns it as the hook's decision. If Lintel isn't
 running the hook exits at once and the agent behaves as if no hook were
 installed.
 
+## Agent trees and launching
+
+The Agents tab shows each session as a tree:
+
+- **Subagents the agent starts itself** (Claude Code's Task/Agent tool, Codex sub-agents) are nested under their session. Each one shows its title, type, live activity, how long it ran and its final answer. A permission request from inside a subagent names the subagent on the Allow/Deny card.
+- **Branches you start** sit under the session they came from. A branch can be branched again.
+
+To start agents from the notch:
+
+- **New agent** (⌘N in the Agents tab, or **+** on the dashboard widget): pick Claude or Codex, a project folder and a prompt. Choose **In Terminal** for a window you can talk to, or **In background** for a headless run you follow in the notch. You can stop a background run from the notch. Its output goes to `~/Library/Application Support/Lintel/runs/`; click the row to open the log.
+- **New subagent** (hover a session → branch icon): forks the session's conversation into a new agent. It starts with the parent's full context, and the parent carries on untouched. This uses `claude --resume <id> --fork-session` or `codex fork <id>`.
+- **Message** (Codex sessions only): queues a message into a running Codex session with `codex queue`.
+
+Automation can do the same through the running app:
+
+```bash
+/Applications/Lintel.app/Contents/MacOS/Lintel launch claude ~/code/app background "Fix the flaky test"
+/Applications/Lintel.app/Contents/MacOS/Lintel launch claude ~/code/app background "Try the other approach" <parent-session-id>
+```
+
 ## Media
 
 The first time you use the controls, macOS asks to let Lintel control Spotify

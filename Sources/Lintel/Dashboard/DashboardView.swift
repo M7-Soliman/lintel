@@ -165,10 +165,21 @@ private struct WidgetHeader: View {
 
 struct AgentsWidget: View {
     @EnvironmentObject var store: SessionStore
+    @EnvironmentObject var model: NotchModel
+
+    private func openLauncher() {
+        withAnimation(Motion.open) { model.tab = .agents }
+        AgentsPanel.shared.openNew()
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            WidgetHeader(widget: .agents, trailing: store.sessions.isEmpty ? nil : "\(store.workingCount) working")
+            HStack {
+                WidgetHeader(widget: .agents, trailing: store.sessions.isEmpty ? nil : "\(store.workingCount) working")
+                if !store.sessions.isEmpty {
+                    IconAction(icon: "plus", help: "New agent") { openLauncher() }
+                }
+            }
             if let ask = store.asks.first {
                 let s = store.sessions.first { $0.id == ask.sessionID }
                 VStack(alignment: .leading, spacing: 6) {
@@ -191,16 +202,23 @@ struct AgentsWidget: View {
                 Spacer()
                 Text("No agents running").font(.system(size: 12, weight: .semibold))
                 Text("Claude Code and Codex sessions show up here.").font(.system(size: 10.5)).foregroundStyle(Palette.dim)
+                Button { openLauncher() } label: { Label("New agent", systemImage: "plus") }
+                    .buttonStyle(PillButton(color: Palette.agent, filled: true))
                 Spacer()
             } else {
-                ForEach(Array(store.sessions.prefix(store.asks.isEmpty ? 4 : 2).enumerated()), id: \.element.id) { i, s in
+                ForEach(Array(store.roots.prefix(store.asks.isEmpty ? 4 : 2).enumerated()), id: \.element.id) { i, s in
                     HStack(spacing: 7) {
-                        StateDot(session: s)
+                        StateDot(state: s.state, color: s.agent.color)
                         Text(s.project).font(.system(size: 11.5, weight: .semibold)).lineLimit(1)
                         Text(s.state == .working ? (s.activity ?? "") : s.state.label)
                             .font(.system(size: 10.5)).foregroundStyle(Palette.dim).lineLimit(1)
                             .shimmer(active: s.state == .working)
                         Spacer(minLength: 0)
+                        let kids = s.subagents.count + store.children(of: s.id).count
+                        if kids > 0 {
+                            Label("\(kids)", systemImage: "arrow.triangle.branch")
+                                .font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Palette.info)
+                        }
                         AgentBadge(agent: s.agent)
                     }
                     .appearIn(order: i)

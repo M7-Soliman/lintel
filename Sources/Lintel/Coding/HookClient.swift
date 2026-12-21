@@ -6,7 +6,8 @@ import Foundation
 /// running, it exits silently so Claude Code behaves exactly as without hooks.
 enum HookClient {
     static let forwardedEnv = ["TERM_PROGRAM", "__CFBundleIdentifier", "TERM_SESSION_ID",
-                               "ITERM_SESSION_ID", "TMUX", "VSCODE_PID", "CURSOR_TRACE_ID"]
+                               "ITERM_SESSION_ID", "TMUX", "VSCODE_PID", "CURSOR_TRACE_ID",
+                               "LINTEL_PARENT", "LINTEL_LAUNCH"]
 
     static func run() -> Int32 {
         signal(SIGPIPE, SIG_IGN)

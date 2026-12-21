@@ -11,6 +11,8 @@ struct SettingsView: View {
     @AppStorage("defaultTab") private var defaultTab = NotchTab.home.rawValue
     @AppStorage("focus.minutes") private var focusMinutes = 25
     @AppStorage("rest.minutes") private var restMinutes = 5
+    @AppStorage("launcher.terminal") private var launchTerminal = "Terminal"
+    @AppStorage("debugEvents") private var debugEvents = false
     @AppStorage("agents.autoOpen") private var autoOpen = true
     @AppStorage("media.peek") private var mediaPeek = true
     @Local private var refresh = 0
@@ -50,6 +52,11 @@ struct SettingsView: View {
                     .id("\(agent.rawValue)-\(refresh)")
                 }
                 Toggle("Open the notch when an agent asks for permission", isOn: $autoOpen)
+                Picker("Open new agents in", selection: $launchTerminal) {
+                    Text("Terminal").tag("Terminal")
+                    Text("iTerm").tag("iTerm")
+                }
+                Toggle("Log raw hook events (for troubleshooting)", isOn: $debugEvents)
                 if let hookError { Text(hookError).font(.caption).foregroundStyle(.red) }
             } header: {
                 Text("Coding agents")
