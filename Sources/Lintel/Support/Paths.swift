@@ -8,7 +8,11 @@ enum Paths {
         return dir
     }
 
-    static var socket: String { supportDir.appendingPathComponent("lintel.sock").path }
+    /// LINTEL_SOCKET points a second copy of the app (and its hook client) at its own
+    /// socket, e.g. for demo screenshots that shouldn't pick up real sessions.
+    static var socket: String {
+        ProcessInfo.processInfo.environment["LINTEL_SOCKET"] ?? supportDir.appendingPathComponent("lintel.sock").path
+    }
 
     static var claudeSettings: URL {
         FileManager.default.homeDirectoryForCurrentUser

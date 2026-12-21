@@ -145,17 +145,24 @@ final class NotchController {
 
     private func snapshot(_ arg: String) {
         let parts = arg.split(separator: "|").map(String.init)
-        guard parts.count == 2 else { return }
+        guard parts.count >= 2 else { return }
         let mode = parts[1]
+        if parts.count > 2 { AgentsPanel.shared.prompt = parts[2] }
         if mode == "allow" || mode == "deny", let ask = SessionStore.shared.asks.first {
             SessionStore.shared.answer(ask, with: mode == "allow" ? .allow : .deny)
         }
         model.editingDashboard = mode == "edit"
         model.dropTargeted = mode == "drop"
         model.dropZone = mode == "drop" ? .shelf : nil
-        if mode == "launcher" { AgentsPanel.shared.openNew(); model.tab = .agents; model.expanded = true }
+        if mode == "launcher" {
+            let text = AgentsPanel.shared.prompt
+            AgentsPanel.shared.openNew(); AgentsPanel.shared.prompt = text
+            model.tab = .agents; model.expanded = true
+        }
         if mode == "branch", let s = SessionStore.shared.roots.first {
-            AgentsPanel.shared.openBranch(of: s); model.tab = .agents; model.expanded = true
+            let text = AgentsPanel.shared.prompt
+            AgentsPanel.shared.openBranch(of: s); AgentsPanel.shared.prompt = text
+            model.tab = .agents; model.expanded = true
         }
         if mode == "agents" { AgentsPanel.shared.close() }
         if mode == "peek" { model.show(Peek(icon: "checkmark.circle.fill", tint: "done", text: "sofra finished")) }

@@ -11,7 +11,7 @@ if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "hook" {
 if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "snapshot" {
     let mode = CommandLine.arguments.count > 3 ? CommandLine.arguments[3] : "collapsed"
     DistributedNotificationCenter.default().postNotificationName(
-        .init("app.lintel.snapshot"), object: CommandLine.arguments[2] + "|" + mode,
+        .init("app.lintel.snapshot"), object: CommandLine.arguments[2] + "|" + mode + (CommandLine.arguments.count > 4 ? "|" + CommandLine.arguments[4] : ""),
         userInfo: nil, deliverImmediately: true)
     exit(0)
 }
