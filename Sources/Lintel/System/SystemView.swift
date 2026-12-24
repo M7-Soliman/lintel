@@ -4,37 +4,90 @@ struct SystemView: View {
     @EnvironmentObject var stats: SystemStats
 
     var body: some View {
-        HStack(spacing: 12) {
-            tile(title: "CPU", value: percent(stats.cpu), color: Palette.agent) {
-                Sparkline(values: stats.cpuHistory, color: Palette.agent)
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                ChipCard(title: "GPU", load: stats.gpu, history: stats.gpuHistory, celsius: stats.gpuTemp, color: Palette.codex)
+                ChipCard(title: "CPU", load: stats.cpu, history: stats.cpuHistory, celsius: stats.cpuTemp, color: Palette.info)
             }
-            tile(title: "Memory", value: "\(gb(stats.memoryUsed)) / \(gb(stats.memoryTotal))", color: Palette.info) {
-                Bar(fraction: stats.memoryUsed / max(1, stats.memoryTotal), color: Palette.info)
+            HStack(spacing: 10) {
+                storage("Memory", stats.memoryUsed, stats.memoryTotal, Palette.media)
+                storage("Disk", stats.diskUsed, stats.diskTotal, Palette.done)
             }
-            tile(title: "Disk", value: "\(gb(stats.diskUsed)) / \(gb(stats.diskTotal))", color: Palette.done) {
-                Bar(fraction: stats.diskUsed / max(1, stats.diskTotal), color: Palette.done)
+            .frame(height: 46)
+            if stats.thermalState == .serious || stats.thermalState == .critical {
+                Label("macOS is slowing this Mac down to cool it", systemImage: "thermometer.high")
+                    .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Palette.focus)
+                    .transition(.push(from: .bottom).combined(with: .opacity))
             }
         }
-        .frame(maxHeight: .infinity)
+        .animation(Motion.snappy, value: stats.thermalState)
     }
 
-    private func tile<C: View>(title: String, value: String, color: Color, @ViewBuilder chart: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased()).font(.system(size: 10, weight: .bold)).foregroundStyle(Palette.dim)
-            Text(value).font(.system(size: 17, weight: .semibold, design: .rounded)).monospacedDigit()
-                .lineLimit(1).minimumScaleFactor(0.7)
-            Spacer(minLength: 0)
-            chart().frame(height: 46)
+    private func storage(_ title: String, _ used: Double, _ total: Double, _ color: Color) -> some View {
+        VStack(spacing: 6) {
+            HStack {
+                Text(title.uppercased()).font(.system(size: 10, weight: .bold)).foregroundStyle(Palette.dim)
+                Spacer()
+                Text("\(gb(used)) / \(gb(total))").font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
+            }
+            Bar(fraction: used / max(1, total), color: color).frame(height: 8)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Palette.faint))
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Palette.faint))
     }
 
-    private func percent(_ v: Double) -> String { "\(Int((v * 100).rounded()))%" }
     private func gb(_ bytes: Double) -> String {
         let g = bytes / 1_073_741_824
         return g >= 100 ? "\(Int(g)) GB" : String(format: "%.1f GB", g)
+    }
+}
+
+/// Load and temperature of one processor. Glows once the temperature is critical.
+struct ChipCard: View {
+    let title: String
+    let load: Double?
+    let history: [Double]
+    let celsius: Double?
+    let color: Color
+
+    var body: some View {
+        let heat = celsius.map(Heat.init)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(title).font(.system(size: 10, weight: .bold)).foregroundStyle(Palette.dim)
+                Spacer()
+                if let heat {
+                    Text(heat.label)
+                        .font(.system(size: 10, weight: .semibold))
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(Capsule().fill(heat.color.opacity(0.18)))
+                        .foregroundStyle(heat.color)
+                }
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text(load.map { "\(Int(($0 * 100).rounded()))%" } ?? "–")
+                    .foregroundStyle(color)
+                Spacer()
+                if let celsius, let heat {
+                    Text("\(Int(celsius.rounded()))°C").foregroundStyle(heat.color)
+                }
+            }
+            .font(.system(size: 21, weight: .semibold, design: .rounded)).monospacedDigit()
+            .contentTransition(.numericText())
+            Sparkline(values: history, color: color)
+            if let celsius {
+                HeatScale(celsius: celsius)
+            } else {
+                Text("No temperature sensor found").font(.system(size: 10)).foregroundStyle(Palette.dim)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 14).fill(heat == .critical ? Palette.focus.opacity(0.12) : Palette.faint))
+        .overlay { if heat == .critical { GlowBorder(color: Palette.focus, corner: 14) } }
+        .animation(Motion.snappy, value: heat)
+        .animation(Motion.snappy, value: load)
     }
 }
 

@@ -341,21 +341,39 @@ struct SystemWidget: View {
         VStack(alignment: .leading, spacing: 8) {
             WidgetHeader(widget: .system)
             HStack(spacing: 10) {
-                ZStack {
-                    RingProgress(progress: stats.cpu, color: Palette.agent, width: 5)
-                    Text("\(Int(stats.cpu * 100))%").font(.system(size: 13, weight: .bold, design: .rounded)).monospacedDigit()
-                        .contentTransition(.numericText())
-                }
-                .frame(width: 58, height: 58)
-                Text("CPU").font(.system(size: 10, weight: .bold)).foregroundStyle(Palette.dim)
+                chip("GPU", stats.gpu, stats.gpuTemp, Palette.codex)
+                chip("CPU", stats.cpu, stats.cpuTemp, Palette.info)
             }
             .frame(maxHeight: .infinity)
             VStack(alignment: .leading, spacing: 3) {
                 Text("Memory").font(.system(size: 9.5, weight: .bold)).foregroundStyle(Palette.dim)
-                Bar(fraction: stats.memoryUsed / max(1, stats.memoryTotal), color: Palette.info).frame(height: 8)
+                Bar(fraction: stats.memoryUsed / max(1, stats.memoryTotal), color: Palette.media).frame(height: 8)
             }
         }
         .animation(Motion.snappy, value: stats.cpu)
+        .animation(Motion.snappy, value: stats.gpu)
+    }
+
+    private func chip(_ name: String, _ load: Double?, _ celsius: Double?, _ color: Color) -> some View {
+        VStack(spacing: 6) {
+            ZStack {
+                RingProgress(progress: load ?? 0, color: color, width: 4.5)
+                VStack(spacing: 0) {
+                    Text(load.map { "\(Int(($0 * 100).rounded()))%" } ?? "–")
+                        .font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit()
+                        .contentTransition(.numericText())
+                    Text(name).font(.system(size: 8, weight: .bold)).foregroundStyle(Palette.dim)
+                }
+            }
+            .frame(width: 52, height: 52)
+            if let celsius {
+                Text("\(Int(celsius.rounded()))°C")
+                    .font(.system(size: 11, weight: .bold, design: .rounded)).monospacedDigit()
+                    .foregroundStyle(Heat(celsius).color)
+                HeatScale(celsius: celsius, labels: false)
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 

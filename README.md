@@ -30,6 +30,7 @@ arrange yourself.
 - [Dashboard](#dashboard)
 - [Now Playing](#now-playing)
 - [Tasks, Notes and Shelf](#tasks-notes-and-shelf)
+- [System](#system)
 - [More modules](#more-modules)
 - [Install](#install)
 - [Connect Claude Code and Codex](#connect-claude-code-and-codex)
@@ -188,11 +189,32 @@ Lintel never opens a player that isn't already running.
 
 Tasks and notes are stored only on this Mac.
 
+## System
+
+<p align="center">
+  <img src="docs/screenshots/system.png" width="760" alt="System tab with the GPU at 108 degrees in the critical zone and the CPU warm">
+</p>
+
+GPU and CPU load with recent history, their temperatures, and memory and disk
+use. Each temperature sits on a scale, and its card glows red once it's critical:
+
+| Zone | From |
+|---|---|
+| Normal | below 80 °C |
+| Warm | 80 °C |
+| Hot | 95 °C |
+| Critical | 105 °C |
+
+- The temperature shown is the hottest sensor on that part of the chip.
+- Apple doesn't publish limits, so the zones are practical estimates. Lintel
+  also tells you when macOS itself reports that it's slowing the Mac down.
+- Temperatures need Apple silicon. They come from undocumented sensors, checked
+  on an M5 Pro; if a Mac doesn't expose them, Lintel says so.
+
 ## More modules
 
 - **Reviews**: GitHub pull requests waiting for your review, plus your own open
   ones. Needs the [`gh`](https://cli.github.com) command-line tool.
-- **System**: CPU, memory and disk use.
 - **Focus**: a work/break timer.
 
 You can hide any module in Settings, which you open from the menu bar icon.
@@ -300,6 +322,9 @@ The modes are:
 app and its hook client runs a second copy on its own socket, so it doesn't pick
 up your real sessions. The screenshots above were made this way, with sample
 data.
+
+**Simulated heat.** `LINTEL_DEMO_SENSORS="0.97,108,88"` (GPU load, GPU °C,
+CPU °C) shows made-up readings, for checking the critical state.
 
 **Raw events.** Settings → Coding agents → *Log raw hook events* writes every
 event to `~/Library/Application Support/Lintel/events.jsonl`.

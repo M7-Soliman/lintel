@@ -11,7 +11,16 @@ final class SystemStats: ObservableObject {
     @Published private(set) var diskUsed: Double = 0
     @Published private(set) var diskTotal: Double = 1
     @Published private(set) var cpuHistory: [Double] = Array(repeating: 0, count: 40)
+    /// nil when this Mac doesn't expose the sensor.
+    @Published private(set) var gpu: Double?
+    @Published private(set) var gpuHistory: [Double] = Array(repeating: 0, count: 40)
+    @Published private(set) var gpuTemp: Double?
+    @Published private(set) var cpuTemp: Double?
+    /// macOS's own verdict on heat; it slows the chip from `.serious` up.
+    @Published private(set) var thermalState = ProcessInfo.processInfo.thermalState
 
+    private let sensors = Sensors()
+    private let sensorQueue = DispatchQueue(label: "app.lintel.sensors", qos: .utility)
     private var previous: [UInt32]?
     private var timer: Timer?
 
@@ -34,6 +43,19 @@ final class SystemStats: ObservableObject {
             diskTotal = Double(total)
             diskUsed = Double(total) - Double(free)
         }
+        thermalState = ProcessInfo.processInfo.thermalState
+        sensorQueue.async { [sensors] in
+            let r = sensors.read()
+            Task { @MainActor [weak self] in self?.apply(r) }
+        }
+    }
+
+    private func apply(_ r: Sensors.Reading) {
+        gpu = r.gpuLoad
+        gpuHistory.removeFirst()
+        gpuHistory.append(r.gpuLoad ?? 0)
+        gpuTemp = r.gpuTemp
+        cpuTemp = r.cpuTemp
     }
 
     private func cpuUsage() -> Double? {
