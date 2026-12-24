@@ -21,6 +21,7 @@ final class SystemStats: ObservableObject {
 
     private let sensors = Sensors()
     private let sensorQueue = DispatchQueue(label: "app.lintel.sensors", qos: .utility)
+    private var diskChecked = Date.distantPast
     private var previous: [UInt32]?
     private var timer: Timer?
 
@@ -38,8 +39,11 @@ final class SystemStats: ObservableObject {
             cpuHistory.append(c)
         }
         memoryUsed = memoryUsage()
-        if let v = try? URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]),
+        // Slow to ask for and slow to change, so not on every tick.
+        if diskChecked.timeIntervalSinceNow < -30,
+           let v = try? URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]),
            let total = v.volumeTotalCapacity, let free = v.volumeAvailableCapacityForImportantUsage {
+            diskChecked = Date()
             diskTotal = Double(total)
             diskUsed = Double(total) - Double(free)
         }
